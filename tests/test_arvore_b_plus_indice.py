@@ -1,5 +1,6 @@
 import os
 import tempfile
+import struct
 import unittest
 
 from storage.page import PAGE_SIZE
@@ -280,6 +281,31 @@ class TestArvoreBPlusIndice(unittest.TestCase):
     
 
 
+    def test_ordem_invalida(self):
+        for ordem in (0, 1, 2, -3, 2.5, True):
+            with self.subTest(ordem=ordem):
+                with self.assertRaises(ValueError):
+                    ArvoreBPlusIndice(cache=None, ordem=ordem)
+
+    def test_serializacao_rejeita_folha_inconsistente(self):
+        no = No(eh_folha=True)
+        no.chaves = [10]
+        no.valores = []
+        with self.assertRaises(ValueError):
+            self.arvore.serializar_no(no)
+
+    def test_serializacao_rejeita_chaves_desordenadas(self):
+        no = No(eh_folha=True)
+        no.chaves = [20, 10]
+        no.valores = [(1, 0), (1, 1)]
+        with self.assertRaises(ValueError):
+            self.arvore.serializar_no(no)
+
+    def test_desserializacao_rejeita_quantidade_excessiva(self):
+        dados = bytearray(PAGE_SIZE)
+        struct.pack_into("<BH", dados, 0, ArvoreBPlusIndice.TIPO_FOLHA, 65535)
+        with self.assertRaises(ValueError):
+            self.arvore.desserializar_no(dados)
 
 
 if __name__ == "__main__":
