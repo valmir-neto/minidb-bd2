@@ -58,6 +58,10 @@ class Page:
 
         if tamanho_registro <= 0:
             raise ValueError("O tamanho do registro deve ser positivo")
-
+        
         deslocamento = CABECALHO_SIZE + slot * tamanho_registro
+        
+        if deslocamento + tamanho_registro > PAGE_SIZE:
+            raise ValueError("O registro ultrapassa os limites da página")
+        
         return bytes(self.dados[deslocamento:deslocamento + tamanho_registro])

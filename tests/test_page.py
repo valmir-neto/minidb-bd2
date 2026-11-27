@@ -33,6 +33,15 @@ class TestPagina(unittest.TestCase):
         self.assertEqual(slot, 0)
         self.assertEqual(pagina.quantidade_registros(), 1)
         self.assertEqual(pagina.le_registro(0, registro.tamanho), dados)
+    
+    def test_leitura_registro_ultrapassa_limite_pagina(self):
+        pagina = Page(1)
+
+        # Simula uma página com um registro registrado no cabeçalho
+        pagina.dados[:4] = (1).to_bytes(4, byteorder="little")
+
+        with self.assertRaises(ValueError):
+            pagina.le_registro(0, PAGE_SIZE)
 
 
 if __name__ == "__main__":
