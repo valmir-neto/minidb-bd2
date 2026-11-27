@@ -27,11 +27,11 @@ class Catalogo:
         dados = texto.encode("utf-8")
         if len(dados) > tamanho:
             raise ErroCatalogo(f"Texto excede o limite de {tamanho} bytes")
-        return dados.ljust(tamanho, b"\\x00")
+        return dados.ljust(tamanho, b"\x00")
 
     def _decodifica_texto(self, dados):
         try:
-            return dados.rstrip(b"\\x00").decode("utf-8")
+            return dados.rstrip(b"\x00").decode("utf-8")
         except UnicodeDecodeError as erro:
             raise ErroCatalogo("Texto inválido armazenado no catálogo") from erro
 
