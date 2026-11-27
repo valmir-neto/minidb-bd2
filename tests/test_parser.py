@@ -63,6 +63,22 @@ class TestParser(unittest.TestCase):
         with self.assertRaises(ErroSintatico):
             analisa_sql("SELECT * FROM aluno; INSERT")
 
+    def test_sql_vazio(self):
+        with self.assertRaises(ErroSintatico):
+            analisa_sql("")
+
+    def test_comando_incompleto(self):
+        casos = [
+            "CREATE TABLE",
+            "INSERT INTO aluno VALUES",
+            "SELECT * FROM",
+            "SELECT * FROM aluno WHERE id =",
+        ]
+        for sql in casos:
+            with self.subTest(sql=sql):
+                with self.assertRaises(ErroSintatico):
+                    analisa_sql(sql)
+
 
 if __name__ == "__main__":
     unittest.main()
