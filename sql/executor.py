@@ -63,7 +63,7 @@ class Executor:
                 if len(texto) > tamanho:
                     raise ErroExecucao(f"Texto excede CHAR({tamanho})")
 
-                dados.extend(texto.ljust(tamanho, b"\\x00"))
+                dados.extend(texto.ljust(tamanho, b"\x00"))
 
             else:
                 raise ErroExecucao(f"Tipo desconhecido: {tipo}")
@@ -80,7 +80,7 @@ class Executor:
                 valor = struct.unpack("<i", trecho)[0]
 
             elif tipo == "CHAR":
-                valor = trecho.rstrip(b"\\x00").decode("utf-8")
+                valor = trecho.rstrip(b"\x00").decode("utf-8")
 
             else:
                 raise ErroExecucao(f"Tipo desconhecido: {tipo}")
@@ -201,4 +201,4 @@ class Executor:
 
         resultado.append(f"({quantidade} {palavra})")
 
-        return "\\n".join(resultado)
+        return "\n".join(resultado)
