@@ -2,12 +2,13 @@ import struct
 
 from sql.parser import analisa_sql
 from sql.catalogo import Catalogo
+from sql.iteradores import VarreduraSequencial, Filtro
 from storage.data_file import DataFile
-from storage.page import CABECALHO_SIZE, PAGE_SIZE
 
 
 class ErroExecucao(Exception):
     pass
+
 
 class Executor:
     def __init__(self, nome_arquivo):
@@ -16,7 +17,7 @@ class Executor:
 
     def executar(self, sql):
         comando = analisa_sql(sql)
-        
+
         if comando["op"] == "CREATE":
             return self.criar_tabela(comando)
 
@@ -25,7 +26,7 @@ class Executor:
 
         if comando["op"] == "SELECT":
             return self.selecionar(comando)
-        
+
         raise ErroExecucao("Operação não suportada")
 
     def criar_tabela(self, comando):
@@ -111,11 +112,9 @@ class Executor:
         while True:
             pagina = self.arquivo.le_pagina(numero)
 
-            if pagina.quantidade_registros() < (pagina.capacidade(len(dados))):
+            if pagina.quantidade_registros() < pagina.capacidade(len(dados)):
                 pagina.insere_registro(dados)
-
                 self.arquivo.escreve_pagina(numero, pagina.le())
-
                 self.arquivo.sync()
                 return "OK 1"
 
@@ -127,12 +126,33 @@ class Executor:
 
             # A página está cheia: cria outra.
             nova_pagina = self.arquivo.aloca()
-
             self._define_proxima_pagina(pagina, nova_pagina)
-
             self.arquivo.escreve_pagina(numero, pagina.le())
-
             numero = nova_pagina
+
+    def _valida_condicao(self, colunas, condicao):
+        if condicao is None:
+            return
+
+        nome_coluna, operador, valor = condicao
+        definicao = next(
+            (coluna for coluna in colunas if coluna[0] == nome_coluna),
+            None
+        )
+
+        if definicao is None:
+            raise ErroExecucao(f"Coluna inexistente: '{nome_coluna}'")
+
+        if operador != "=":
+            raise ErroExecucao(f"Operador não suportado: {operador}")
+
+        tipo = definicao[1]
+
+        if tipo == "INT" and type(valor) is not int:
+            raise ErroExecucao(f"A condição da coluna '{nome_coluna}' exige um inteiro")
+
+        if tipo == "CHAR" and not isinstance(valor, str):
+            raise ErroExecucao(f"A condição da coluna '{nome_coluna}' exige texto")
 
     def selecionar(self, comando):
         tabela = self.catalogo.buscar_tabela(comando["tabela"])
@@ -143,25 +163,33 @@ class Executor:
         if comando["colunas"] != ["*"]:
             raise ErroExecucao("Nesta etapa, use SELECT *")
 
-        if comando["where"] is not None:
-            raise ErroExecucao("WHERE ainda não foi implementado")
-
         colunas = tabela["colunas"]
-        tamanho_registro = sum(coluna[2] for coluna in colunas)
+        condicao = comando["where"]
+        self._valida_condicao(colunas, condicao)
+
+        iterador = VarreduraSequencial(
+            self.arquivo,
+            tabela,
+            colunas,
+            self._desserializa_registro
+        )
+
+        if condicao is not None:
+            iterador = Filtro(iterador, colunas, condicao)
 
         linhas = []
-        numero = tabela["primeira_pagina"]
+        iterador.abrir()
 
-        while numero != 0:
-            pagina = self.arquivo.le_pagina(numero)
+        try:
+            while True:
+                linha = iterador.proximo()
 
-            for slot in range(pagina.quantidade_registros()):
-                dados = pagina.le_registro(slot, tamanho_registro)
+                if linha is None:
+                    break
 
-                valores = self._desserializa_registro(colunas, dados)
-
-                linhas.append(valores)
-            numero = self._proxima_pagina(pagina)
+                linhas.append(linha)
+        finally:
+            iterador.fechar()
 
         resultado = [
             "|".join(str(valor) for valor in linha)

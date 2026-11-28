@@ -59,6 +59,26 @@ class TestArquivoDados(unittest.TestCase):
 
             self.assertEqual(restaurado.valores, (1, 20260001))
 
+    def test_escrever_pagina_inexistente(self):
+        with tempfile.TemporaryDirectory() as diretorio:
+            caminho = os.path.join(diretorio, "dados.db")
+            arquivo = DataFile(caminho)
+
+            with self.assertRaises(ValueError):
+                arquivo.escreve_pagina(10, bytes(PAGE_SIZE))
+
+            self.assertEqual(arquivo.page_count(), 1)
+
+    def test_leitura_pagina_inexistente(self):
+        with tempfile.TemporaryDirectory() as diretorio:
+            caminho = os.path.join(diretorio, "dados.db")
+            arquivo = DataFile(caminho)
+
+            with self.assertRaises(ValueError):
+                arquivo.le_pagina(10)
+
+            self.assertEqual(arquivo.page_count(), 1)
+
 
 if __name__ == "__main__":
     unittest.main()

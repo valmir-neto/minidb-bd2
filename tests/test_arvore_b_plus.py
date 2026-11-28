@@ -83,6 +83,12 @@ class TestArvoreBPlus(unittest.TestCase):
         self.assertEqual(arvore.raiz.chaves, [10])
         self.assertEqual(len(arvore.raiz.valores), 1)
 
+    def test_ordem_invalida(self):
+        for ordem in (0, 1, 2, -1, 2.5, True):
+            with self.subTest(ordem=ordem):
+                with self.assertRaises(ValueError):
+                    ArvoreBPlus(ordem=ordem)
+
 
 if __name__ == "__main__":
     unittest.main()

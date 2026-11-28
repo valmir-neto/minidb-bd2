@@ -65,6 +65,28 @@ class TestCatalogo(unittest.TestCase):
         self.assertEqual(len(tabelas), 2)
         self.assertEqual([tabela["nome"] for tabela in tabelas],["aluno", "curso"])
 
+    def test_nome_tabela_vazio(self):
+        with self.assertRaises(ErroCatalogo):
+            self.catalogo.criar_tabela(" ", [("id", "INT", 4)])
+
+    def test_definicao_coluna_invalida(self):
+        casos = [
+            [("id", "FLOAT", 4)],
+            [("id", "INT", 0)],
+            [("", "INT", 4)],
+            [("id", "INT", 3)],
+            [("id", "CHAR", -1)],
+            [("id", "INT")],
+        ]
+        for colunas in casos:
+            with self.subTest(colunas=colunas):
+                with self.assertRaises(ErroCatalogo):
+                    self.catalogo.criar_tabela("teste", colunas)
+
+    def test_nome_tabela_excede_limite(self):
+        with self.assertRaises(ErroCatalogo):
+            self.catalogo.criar_tabela("t" * 33, [("id", "INT", 4)])
+
 
 if __name__ == "__main__":
     unittest.main()

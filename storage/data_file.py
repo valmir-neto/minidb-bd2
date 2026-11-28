@@ -100,6 +100,9 @@ class DataFile:
         if numero < 0:
             raise ValueError("O número da página não pode ser negativo")
 
+        if numero >= self._total_paginas():
+            raise ValueError("Página inexistente")
+
         with open(self.nome_arquivo, "rb") as arquivo:
             deslocamento = numero * PAGE_SIZE
             arquivo.seek(deslocamento)
@@ -116,6 +119,9 @@ class DataFile:
 
         if len(dados) != PAGE_SIZE:
             raise ValueError("A página deve possuir exatamente 4096 bytes")
+
+        if numero >= self._total_paginas():
+            raise ValueError("Página inexistente")
 
         with open(self.nome_arquivo, "r+b") as arquivo:
             deslocamento = numero * PAGE_SIZE

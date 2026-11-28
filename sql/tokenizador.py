@@ -9,15 +9,17 @@ class ErroLexico(Exception):
 
 
 def tokeniza(sql):
+    if not isinstance(sql, str):
+        raise ErroLexico("O comando SQL deve ser um texto")
+
     tokens = []
     posicao = 0
     while posicao < len(sql):
         caractere = sql[posicao]
-        # Ignora espaços, tabulações e quebras de linha
         if caractere.isspace():
-            posicao  += 1
+            posicao += 1
             continue
-        # Identifica palavras reservadas e nomes
+
         if caractere.isalpha() or caractere == "_":
             inicio = posicao
             while posicao < len(sql) and (sql[posicao].isalnum() or sql[posicao] == "_"):
@@ -27,24 +29,18 @@ def tokeniza(sql):
                 tokens.append(("PALAVRA", palavra.upper()))
             else:
                 tokens.append(("NOME", palavra))
-
             continue
 
-        # Identifica números inteiros
         if caractere.isdigit():
             inicio = posicao
-
             while posicao < len(sql) and sql[posicao].isdigit():
                 posicao += 1
-            numero = int(sql[inicio:posicao])
-            tokens.append(("NUMERO", numero))
+            tokens.append(("NUMERO", int(sql[inicio:posicao])))
             continue
 
-        # Identifica textos entre aspas simples
         if caractere == "'":
             posicao += 1
             texto = ""
-
             while posicao < len(sql):
                 if sql[posicao] == "'":
                     if posicao + 1 < len(sql) and sql[posicao + 1] == "'":
@@ -54,14 +50,12 @@ def tokeniza(sql):
                     break
                 texto += sql[posicao]
                 posicao += 1
-
             if posicao >= len(sql):
                 raise ErroLexico("Texto sem aspas de fechamento")
             tokens.append(("TEXTO", texto))
             posicao += 1
             continue
 
-        # Identifica símbolos SQL
         if caractere in "(),;*=":
             tokens.append(("SIMBOLO", caractere))
             posicao += 1
