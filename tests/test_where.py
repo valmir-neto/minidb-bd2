@@ -92,11 +92,22 @@ class TestExecutorWhere(unittest.TestCase):
                 com_indice, _ = self.linhas(
                     f"SELECT * FROM aluno WHERE id {operador} {valor};"
                 )
-                sem_indice, _ = self.linhas(
+                self.assertEqual(
+                    self.executor.ultimo_plano,
+                    "Filtro(VarreduraPorIndice)"
+                )
+                segunda_coluna_indexada, _ = self.linhas(
                     f"SELECT * FROM aluno WHERE nota {operador} {valor};"
                 )
+                self.assertEqual(
+                    self.executor.ultimo_plano,
+                    "Filtro(VarreduraPorIndice)"
+                )
                 self.assertEqual(com_indice, esperado, f"id {operador} {valor}")
-                self.assertEqual(sem_indice, esperado, f"nota {operador} {valor}")
+                self.assertEqual(
+                    segunda_coluna_indexada, esperado,
+                    f"nota {operador} {valor}"
+                )
 
     def test_contagem_singular_e_plural(self):
         self.popula_aluno(5)
