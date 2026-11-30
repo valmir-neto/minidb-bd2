@@ -2,7 +2,8 @@ import struct
 
 from sql.parser import analisa_sql
 from sql.catalogo import Catalogo
-from sql.iteradores import VarreduraSequencial, Filtro
+from sql.gerenciador_indices import GerenciadorIndices
+from sql.iteradores import (VarreduraSequencial,VarreduraPorIndice,Filtro,)
 from storage.data_file import DataFile
 
 
@@ -12,8 +13,16 @@ class ErroExecucao(Exception):
 
 class Executor:
     def __init__(self, nome_arquivo):
+        self.nome_arquivo = nome_arquivo
         self.arquivo = DataFile(nome_arquivo)
         self.catalogo = Catalogo(self.arquivo)
+        self.gerenciador_indices = GerenciadorIndices(
+            nome_arquivo, self.arquivo
+        )
+        self.gerenciador_indices.abrir_indices_existentes(
+            self.catalogo.listar_tabelas()
+        )
+        self.ultimo_plano = None
 
     def executar(self, sql):
         comando = analisa_sql(sql)
@@ -34,6 +43,8 @@ class Executor:
             comando["tabela"],
             comando["colunas"]
         )
+        tabela = self.catalogo.buscar_tabela(comando["tabela"])
+        self.gerenciador_indices.criar_indices_tabela(tabela)
         return "OK"
 
     def _serializa_registro(self, colunas, valores):
@@ -59,7 +70,6 @@ class Executor:
                     raise ErroExecucao(f"A coluna '{nome}' exige texto")
 
                 texto = valor.encode("utf-8")
-
                 if len(texto) > tamanho:
                     raise ErroExecucao(f"Texto excede CHAR({tamanho})")
 
@@ -67,6 +77,7 @@ class Executor:
 
             else:
                 raise ErroExecucao(f"Tipo desconhecido: {tipo}")
+
         return bytes(dados)
 
     def _desserializa_registro(self, colunas, dados):
@@ -78,10 +89,8 @@ class Executor:
 
             if tipo == "INT":
                 valor = struct.unpack("<i", trecho)[0]
-
             elif tipo == "CHAR":
                 valor = trecho.rstrip(b"\x00").decode("utf-8")
-
             else:
                 raise ErroExecucao(f"Tipo desconhecido: {tipo}")
 
@@ -98,14 +107,20 @@ class Executor:
 
     def inserir(self, comando):
         tabela = self.catalogo.buscar_tabela(comando["tabela"])
-
         if tabela is None:
             raise ErroExecucao("Tabela inexistente")
 
         colunas = tabela["colunas"]
+        valores = comando["valores"]
 
-        # Valida todos os valores antes de gravar.
-        dados = self._serializa_registro(colunas, comando["valores"])
+        # A serialização valida tipos, quantidade e limites antes de gravar.
+        dados = self._serializa_registro(colunas, valores)
+
+        # Evita gravar uma linha que não possa ser representada nos índices.
+        try:
+            self.gerenciador_indices.validar_insercao(tabela, valores)
+        except (ValueError, RuntimeError) as erro:
+            raise ErroExecucao(str(erro)) from erro
 
         numero = tabela["primeira_pagina"]
 
@@ -113,9 +128,20 @@ class Executor:
             pagina = self.arquivo.le_pagina(numero)
 
             if pagina.quantidade_registros() < pagina.capacidade(len(dados)):
-                pagina.insere_registro(dados)
+                slot = pagina.insere_registro(dados)
                 self.arquivo.escreve_pagina(numero, pagina.le())
                 self.arquivo.sync()
+
+                try:
+                    self.gerenciador_indices.inserir(
+                        tabela, valores, (numero, slot)
+                    )
+                except Exception as erro:
+                    raise ErroExecucao(
+                        "O registro foi gravado, mas houve falha ao atualizar "
+                        "um índice. O índice precisa ser reconstruído."
+                    ) from erro
+
                 return "OK 1"
 
             proxima = self._proxima_pagina(pagina)
@@ -124,7 +150,6 @@ class Executor:
                 numero = proxima
                 continue
 
-            # A página está cheia: cria outra.
             nova_pagina = self.arquivo.aloca()
             self._define_proxima_pagina(pagina, nova_pagina)
             self.arquivo.escreve_pagina(numero, pagina.le())
@@ -132,7 +157,7 @@ class Executor:
 
     def _valida_condicao(self, colunas, condicao):
         if condicao is None:
-            return
+            return None
 
         nome_coluna, operador, valor = condicao
         definicao = next(
@@ -143,50 +168,29 @@ class Executor:
         if definicao is None:
             raise ErroExecucao(f"Coluna inexistente: '{nome_coluna}'")
 
-        if operador != "=":
-            raise ErroExecucao(f"Operador não suportado: {operador}")
-
         tipo = definicao[1]
 
         if tipo == "INT" and type(valor) is not int:
-            raise ErroExecucao(f"A condição da coluna '{nome_coluna}' exige um inteiro")
+            raise ErroExecucao(
+                f"A condição da coluna '{nome_coluna}' exige um inteiro"
+            )
 
         if tipo == "CHAR" and not isinstance(valor, str):
-            raise ErroExecucao(f"A condição da coluna '{nome_coluna}' exige texto")
+            raise ErroExecucao(
+                f"A condição da coluna '{nome_coluna}' exige texto"
+            )
 
-    def selecionar(self, comando):
-        tabela = self.catalogo.buscar_tabela(comando["tabela"])
+        return definicao
 
-        if tabela is None:
-            raise ErroExecucao("Tabela inexistente")
-
-        if comando["colunas"] != ["*"]:
-            raise ErroExecucao("Nesta etapa, use SELECT *")
-
-        colunas = tabela["colunas"]
-        condicao = comando["where"]
-        self._valida_condicao(colunas, condicao)
-
-        iterador = VarreduraSequencial(
-            self.arquivo,
-            tabela,
-            colunas,
-            self._desserializa_registro
-        )
-
-        if condicao is not None:
-            iterador = Filtro(iterador, colunas, condicao)
-
+    def _executa_iterador(self, iterador):
         linhas = []
         iterador.abrir()
 
         try:
             while True:
                 linha = iterador.proximo()
-
                 if linha is None:
                     break
-
                 linhas.append(linha)
         finally:
             iterador.fechar()
@@ -198,7 +202,58 @@ class Executor:
 
         quantidade = len(linhas)
         palavra = "linha" if quantidade == 1 else "linhas"
-
         resultado.append(f"({quantidade} {palavra})")
-
         return "\n".join(resultado)
+
+    def selecionar(self, comando):
+        tabela = self.catalogo.buscar_tabela(comando["tabela"])
+        if tabela is None:
+            raise ErroExecucao("Tabela inexistente")
+
+        if comando["colunas"] != ["*"]:
+            raise ErroExecucao("Nesta etapa, use SELECT *")
+
+        colunas = tabela["colunas"]
+        condicao = comando["where"]
+        definicao_condicao = self._valida_condicao(colunas, condicao)
+
+        if condicao is None:
+            iterador = VarreduraSequencial(
+                self.arquivo,
+                tabela,
+                colunas,
+                self._desserializa_registro
+            )
+            self.ultimo_plano = "VarreduraSequencial"
+            return self._executa_iterador(iterador)
+
+        nome_coluna, operador, valor = condicao
+        tipo = definicao_condicao[1]
+        arvore = None
+
+        if tipo == "INT" and operador in ("=", "<", "<=", ">", ">="):
+            arvore = self.gerenciador_indices.obter_indice(
+                tabela["nome"], nome_coluna
+            )
+
+        if arvore is not None:
+            iterador = VarreduraPorIndice(
+                self.arquivo,
+                arvore,
+                colunas,
+                self._desserializa_registro,
+                operador,
+                valor
+            )
+            self.ultimo_plano = "Filtro(VarreduraPorIndice)"
+        else:
+            iterador = VarreduraSequencial(
+                self.arquivo,
+                tabela,
+                colunas,
+                self._desserializa_registro
+            )
+            self.ultimo_plano = "Filtro(VarreduraSequencial)"
+
+        iterador = Filtro(iterador, colunas, condicao)
+        return self._executa_iterador(iterador)
