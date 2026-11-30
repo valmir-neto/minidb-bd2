@@ -7,4 +7,8 @@ SELECT * FROM aluno;
 SELECT * FROM aluno WHERE id = 2;
 SELECT * FROM aluno WHERE id >= 2;
 SELECT * FROM aluno WHERE nome = 'Valmir';
+<<<<<<< Updated upstream
 SELECT * FROM aluno WHERE id <> 2;
+=======
+SELECT * FROM aluno WHERE id <> 2;
+>>>>>>> Stashed changes
