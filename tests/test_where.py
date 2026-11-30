@@ -85,6 +85,11 @@ class TestExecutorWhere(unittest.TestCase):
     def test_operadores_em_colunas_int_indexadas_dao_resultado_correto(self):
         self.popula_aluno()
         for operador, compara in OPERADORES.items():
+            # "<>" não vira faixa contínua de chaves, então usa varredura sequencial.
+            plano_esperado = (
+                "Filtro(VarreduraSequencial)" if operador == "<>"
+                else "Filtro(VarreduraPorIndice)"
+            )
             for valor in (-1, 0, 1, 24, 25, 49, 50, 99):
                 esperado = sorted(
                     f"{i}|{i}|n{i}" for i in range(50) if compara(i, valor)
@@ -92,17 +97,11 @@ class TestExecutorWhere(unittest.TestCase):
                 com_indice, _ = self.linhas(
                     f"SELECT * FROM aluno WHERE id {operador} {valor};"
                 )
-                self.assertEqual(
-                    self.executor.ultimo_plano,
-                    "Filtro(VarreduraPorIndice)"
-                )
+                self.assertEqual(self.executor.ultimo_plano, plano_esperado)
                 segunda_coluna_indexada, _ = self.linhas(
                     f"SELECT * FROM aluno WHERE nota {operador} {valor};"
                 )
-                self.assertEqual(
-                    self.executor.ultimo_plano,
-                    "Filtro(VarreduraPorIndice)"
-                )
+                self.assertEqual(self.executor.ultimo_plano, plano_esperado)
                 self.assertEqual(com_indice, esperado, f"id {operador} {valor}")
                 self.assertEqual(
                     segunda_coluna_indexada, esperado,
