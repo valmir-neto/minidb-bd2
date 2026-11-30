@@ -58,19 +58,23 @@ python -m unittest discover -s tests -p "test_*.py" -v
 
 ### Executar comandos SQL
 
-Crie um arquivo consultas.sql com os comandos que deseja executar.
+O repositório inclui o arquivo `consultas.sql` com um roteiro de demonstração da Parte 2. Ele cria uma tabela, insere registros (incluindo uma chave repetida) e executa consultas que demonstram igualdade e intervalo em coluna INT, filtro em coluna CHAR e diferença com varredura sequencial.
+
+Execute o roteiro usando um arquivo de banco novo:
 
 No PowerShell:
 
 ```powershell
-Get-Content consultas.sql | python minidb.py dados.db
+Get-Content consultas.sql | python minidb.py demonstracao.db
 ```
 
 No CMD:
 
 ```cmd
-python minidb.py dados.db < consultas.sql
+python minidb.py demonstracao.db < consultas.sql
 ```
+
+Para repetir a demonstração do zero, remova o arquivo `demonstracao.db` e a pasta de índices correspondente antes de executar novamente, ou escolha outro nome de banco.
 
 ### Resultado de exemplo
 
