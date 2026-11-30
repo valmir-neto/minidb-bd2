@@ -12,7 +12,7 @@ Implementar um pequeno SGBD do zero, com armazenamento persistente, estruturas d
 - [x] **M2 — Cache de páginas (Buffer Pool):** páginas em memória, controle de páginas fixadas e sujas e política de substituição LRU.
 - [x] **M3 — Árvore B+:** busca, inserção, divisão de nós e persistência em páginas.
 - [x] **M4 — Analisador SQL e catálogo:** tokenização, análise dos comandos, catálogo persistente e execução de CREATE TABLE, INSERT INTO e SELECT.
-- [x] **Parte 2 — Executor e filtro:** execução de WHERE com modelo de iteradores, varredura sequencial e varredura por índice.
+- [x] **Executor e filtro:** execução de WHERE com modelo de iteradores, varredura sequencial e varredura por índice.
 
 ## Comandos SQL suportados
 
