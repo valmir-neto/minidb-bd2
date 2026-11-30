@@ -26,12 +26,15 @@ INSERT INTO aluno VALUES (1, 'Valmir');
 INSERT INTO aluno VALUES (2, 'Anderson');
 
 SELECT * FROM aluno;
+```
+
+### Exemplo de consultas com WHERE
+
+```sql
 SELECT * FROM aluno WHERE id = 1;
 SELECT * FROM aluno WHERE id >= 2;
 SELECT * FROM aluno WHERE nome = 'Valmir';
 ```
-
-### Filtros (WHERE)
 
 São reconhecidos os operadores:
 
@@ -71,14 +74,15 @@ python minidb.py dados.db < consultas.sql
 
 ### Resultado de exemplo
 
-Para o exemplo de criação, inserção e consulta por igualdade apresentado acima, a saída esperada é:
+Para os comandos de criação, inserção e SELECT * apresentados acima, a saída esperada é:
 
 ```text
 OK
 OK 1
 OK 1
 1|Valmir
-(1 linha)
+2|Anderson
+(2 linhas)
 ```
 
 Os registros são armazenados no arquivo de dados .db. Os índices B+ são persistidos em arquivos separados, dentro da pasta associada ao banco de dados.
