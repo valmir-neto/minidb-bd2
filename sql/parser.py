@@ -85,9 +85,13 @@ class Parser:
         condicao = None
         if self.aceita("PALAVRA", "WHERE") is not None:
             coluna = self.espera("NOME")
-            self.espera("SIMBOLO", "=")
+            operador = self.espera("SIMBOLO")
+            if operador not in ("=", "!=", "<>", "<", "<=", ">", ">="):
+                raise ErroSintatico(f"Operador de comparação inválido: {operador}")
+            if operador == "!=":
+                operador = "<>"
             valor = self.valor()
-            condicao = (coluna, "=", valor)
+            condicao = (coluna, operador, valor)
         return {"op": "SELECT", "tabela": tabela, "colunas": colunas, "where": condicao}
 
     def comando(self):

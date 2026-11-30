@@ -1,5 +1,4 @@
 import struct
-
 from storage.page import PAGE_SIZE
 
 
@@ -251,6 +250,57 @@ class ArvoreBPlusIndice:
             while indice < len(no.chaves) and chave >= no.chaves[indice]:
                 indice += 1
             numero_pagina = no.filhos[indice]
+    def buscar_intervalo(self, minimo=None, maximo=None):
+        """Percorre as folhas e retorna (chave, RID) dentro do intervalo fechado."""
+        if self.raiz is None:
+            return
+
+        if minimo is not None and maximo is not None and minimo > maximo:
+            return
+
+        if minimo is None:
+            numero_pagina = self.raiz
+            while True:
+                no = self.carregar_no(numero_pagina)
+                if no.eh_folha:
+                    break
+                numero_pagina = no.filhos[0]
+        else:
+            resultado = self.encontrar_folha(minimo)
+            if resultado is None:
+                return
+            numero_pagina, no = resultado
+
+        while True:
+            if minimo is None:
+                no = self.carregar_no(numero_pagina)
+
+            for chave, lista_rids in zip(no.chaves, no.valores):
+                if minimo is not None and chave < minimo:
+                    continue
+                if maximo is not None and chave > maximo:
+                    return
+                for rid in lista_rids:
+                    yield chave, rid
+
+            if no.proximo is None:
+                return
+            numero_pagina = no.proximo
+            no = self.carregar_no(numero_pagina)
+
+    def validar_insercao(self, chave):
+        """Verifica se uma chave repetida ainda cabe na página folha."""
+        numero_pagina, folha = self.encontrar_folha(chave)
+        if chave not in folha.chaves:
+            return
+
+        indice = folha.chaves.index(chave)
+        tamanho_atual = (
+            3 + 8 * len(folha.chaves) + 4 + 2 * len(folha.chaves)
+            + 8 * sum(len(rids) for rids in folha.valores)
+        )
+        if tamanho_atual + 8 > PAGE_SIZE:
+            raise ValueError("Não há espaço na página para mais um RID desta chave")
 
     def inserir(self, chave, valor):
         if self.raiz is None:
@@ -261,11 +311,12 @@ class ArvoreBPlusIndice:
         self._valida_inteiro(valor[0], 0, 2 ** 32 - 1, "A página do registro")
         self._valida_inteiro(valor[1], 0, 2 ** 32 - 1, "O slot do registro")
 
+        self.validar_insercao(chave)
         numero_pagina, folha = self.encontrar_folha(chave)
-        #agora cada valor é uma lista de RIDs, permitindo múltiplos registros para a mesma chave
         if chave in folha.chaves:
             indice = folha.chaves.index(chave)
-            folha.valores[indice].append(tuple(valor))
+            if tuple(valor) not in folha.valores[indice]:
+                folha.valores[indice].append(tuple(valor))
             self.salvar_no(numero_pagina, folha)
             return
         indice = 0

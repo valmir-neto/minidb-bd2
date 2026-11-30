@@ -47,6 +47,63 @@ class VarreduraSequencial:
         self.slot = 0
 
 
+class VarreduraPorIndice:
+    """Busca no índice os RIDs candidatos e lê os registros correspondentes."""
+
+    def __init__(
+        self, arquivo, arvore, colunas, desserializa, operador, valor
+    ):
+        self.arquivo = arquivo
+        self.arvore = arvore
+        self.colunas = colunas
+        self.desserializa = desserializa
+        self.operador = operador
+        self.valor = valor
+        self.tamanho_registro = sum(coluna[2] for coluna in colunas)
+        self.registros = []
+        self.posicao = 0
+
+    def abrir(self):
+        if self.operador == "=":
+            rids = self.arvore.buscar(self.valor) or []
+            self.registros = list(rids)
+        else:
+            minimo = None
+            maximo = None
+
+            if self.operador == ">":
+                minimo = self.valor + 1
+            elif self.operador == ">=":
+                minimo = self.valor
+            elif self.operador == "<":
+                maximo = self.valor - 1
+            elif self.operador == "<=":
+                maximo = self.valor
+            else:
+                raise ValueError("Operador não pode ser usado na varredura por índice")
+
+            self.registros = [
+                rid for _, rid in self.arvore.buscar_intervalo(minimo, maximo)
+            ]
+
+        self.posicao = 0
+
+    def proximo(self):
+        if self.posicao >= len(self.registros):
+            return None
+
+        numero_pagina, slot = self.registros[self.posicao]
+        self.posicao += 1
+
+        pagina = self.arquivo.le_pagina(numero_pagina)
+        dados = pagina.le_registro(slot, self.tamanho_registro)
+        return self.desserializa(self.colunas, dados)
+
+    def fechar(self):
+        self.registros = []
+        self.posicao = 0
+
+
 class Filtro:
     """Retorna somente os registros que satisfazem uma condição."""
 
@@ -66,8 +123,19 @@ class Filtro:
                 return None
 
             registro = dict(zip(self.nomes_colunas, linha))
+            valor_registro = registro[self.coluna]
 
-            if self.operador == "=" and registro[self.coluna] == self.valor:
+            if self.operador == "=" and valor_registro == self.valor:
+                return linha
+            if self.operador == "<>" and valor_registro != self.valor:
+                return linha
+            if self.operador == "<" and valor_registro < self.valor:
+                return linha
+            if self.operador == "<=" and valor_registro <= self.valor:
+                return linha
+            if self.operador == ">" and valor_registro > self.valor:
+                return linha
+            if self.operador == ">=" and valor_registro >= self.valor:
                 return linha
 
     def fechar(self):
