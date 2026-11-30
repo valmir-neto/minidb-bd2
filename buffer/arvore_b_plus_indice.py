@@ -20,7 +20,7 @@ class ArvoreBPlusIndice:
     SEM_PROXIMA = 0
     PAGINA_METADADOS = 1
     SEM_RAIZ = 0
-    MARCA_INDICE = b"BPT1"
+    MARCA_INDICE = b"BPT2"
 
     def __init__(self, cache, ordem=3):
         if not isinstance(ordem, int) or isinstance(ordem, bool) or ordem < 3:
