@@ -1,31 +1,61 @@
-# minidb-bd2
-# MiniDB - Banco de Dados 2
+# MiniDB — Banco de Dados 2
 
 Mini sistema gerenciador de banco de dados desenvolvido em Python para a disciplina de Banco de Dados 2.
 
 ## Objetivo
-Implementar um pequeno SGBD capaz de armazenar dados, executar consultas SQL e realizar operações de transação e recuperação.
 
-## Funções
-[x] M1 — Página e arquivo de dados: Escrita e leitura física de blocos (páginas) de 4096 bytes em disco.
+Implementar um pequeno SGBD do zero, com armazenamento persistente, estruturas de índice e execução de um subconjunto de comandos SQL.
 
-[x] M2 — Cache de páginas (Buffer Pool): Páginas em memória, marcação de página suja, escrita no disco.
+## Funcionalidades
 
-[x] M3 — Árvore B+: Busca e inserção com divisão de nó.
+- [x] **M1 — Armazenamento:** páginas de 4096 bytes e arquivo de dados.
+- [x] **M2 — Cache de páginas (Buffer Pool):** páginas em memória, controle de páginas fixadas e sujas e política de substituição LRU.
+- [x] **M3 — Árvore B+:** busca, inserção, divisão de nós e persistência em páginas.
+- [x] **M4 — Analisador SQL e catálogo:** tokenização, análise dos comandos, catálogo persistente e execução de CREATE TABLE, INSERT INTO e SELECT.
+- [x] **Parte 2 — Executor e filtro:** execução de WHERE com modelo de iteradores, varredura sequencial e varredura por índice.
 
-[x] M4 — Analisador e catálogo: Interpretação de comandos SQL, catálogo persistente e execução de CREATE TABLE, INSERT INTO e SELECT *.
+## Comandos SQL suportados
+
+O MiniDB permite criar tabelas com colunas dos tipos INT e CHAR, inserir registros e consultar os dados.
+
+Exemplo:
+
+```sql
+CREATE TABLE aluno (id INT, nome CHAR(20));
+INSERT INTO aluno VALUES (1, 'Valmir');
+INSERT INTO aluno VALUES (2, 'Anderson');
+
+SELECT * FROM aluno;
+SELECT * FROM aluno WHERE id = 1;
+SELECT * FROM aluno WHERE id >= 2;
+SELECT * FROM aluno WHERE nome = 'Valmir';
+```
+
+### Filtros (WHERE)
+
+São reconhecidos os operadores:
+
+- Igualdade: =
+- Diferença: <> e !=
+- Comparações: <, <=, > e >=
+
+O executor utiliza varredura por índice para condições compatíveis em colunas INT. Para isso, cria automaticamente um índice B+ para cada coluna desse tipo e atualiza os índices durante as inserções. As colunas CHAR são consultadas por varredura sequencial.
 
 ## Como executar
 
-O MiniDB utiliza Python e permite executar comandos SQL por meio do terminal.
+O MiniDB utiliza Python e recebe comandos SQL pela entrada padrão do terminal.
 
 ### Executar os testes automatizados
+
+Na raiz do repositório:
 
 ```bash
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
 ### Executar comandos SQL
+
+Crie um arquivo consultas.sql com os comandos que deseja executar.
 
 No PowerShell:
 
@@ -39,43 +69,39 @@ No CMD:
 python minidb.py dados.db < consultas.sql
 ```
 
-### Exemplo de comandos SQL
+### Resultado de exemplo
 
-```sql
-CREATE TABLE aluno (id INT, nome CHAR(20));
-INSERT INTO aluno VALUES (1, 'Valmir');
-INSERT INTO aluno VALUES (2, 'Anderson');
-SELECT * FROM aluno;
-```
-
-### Resultado esperado
-
-Ao executar os comandos em um banco de dados novo:
+Para o exemplo de criação, inserção e consulta por igualdade apresentado acima, a saída esperada é:
 
 ```text
 OK
 OK 1
 OK 1
 1|Valmir
-2|Anderson
-(2 linhas)
+(1 linha)
 ```
 
-Os dados são armazenados em arquivos `.db` e permanecem disponíveis após o encerramento do programa.
+Os registros são armazenados no arquivo de dados .db. Os índices B+ são persistidos em arquivos separados, dentro da pasta associada ao banco de dados.
 
 ## Testes
-Foram executados 64 testes automatizados referentes aos Módulos 1, 2, 3 e 4, todos aprovados.
 
-## Limitações
-O executor SQL atualmente permite consultas SELECT * sem filtros. A cláusula WHERE é reconhecida pelo parser, mas ainda não é executada.
+Os testes automatizados cobrem os módulos de armazenamento, cache, árvore B+, analisador SQL, catálogo, executor e filtros. Na Parte 2, também verificam operadores de comparação, resultados das consultas, escolha entre varredura sequencial e por índice, chaves repetidas e persistência e reconstrução dos índices.
 
-## Segunda parte
-Implementação de um tema escolhido entre as opções disponibilizadas pelo professor.
+Para executar todos os testes, utilize o comando apresentado na seção Como executar.
+
+## Limitações atuais
+
+- As consultas retornam todas as colunas; nesta etapa, utilize SELECT *.
+- Os índices são criados automaticamente somente para colunas INT; colunas CHAR utilizam varredura sequencial.
+- O operador de diferença (<> ou !=) utiliza varredura sequencial.
+- A gravação do registro e a atualização dos índices não são uma operação atômica única. Se ocorrer uma falha durante a atualização, o índice poderá precisar ser reconstruído.
+- Esta implementação não deve ser considerada um sistema completo de transações e recuperação de falhas.
 
 ## Linguagem
+
 - Python
 
 ## Equipe
+
 - Valmir Ferreira
 - Anderson Silva
-  
