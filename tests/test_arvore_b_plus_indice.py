@@ -17,7 +17,7 @@ class TestArvoreBPlusIndice(unittest.TestCase):
     def test_serializar_e_desserializar_folha(self):
         no = No(eh_folha=True)
         no.chaves = [10, 20]
-        no.valores = [(1, 0), (2, 3)]
+        no.valores = [[(1, 0)], [(2, 3)]]
         no.proximo = 5
         
         dados = self.arvore.serializar_no(no)
@@ -26,19 +26,19 @@ class TestArvoreBPlusIndice(unittest.TestCase):
         self.assertEqual(len(dados), PAGE_SIZE)
         self.assertTrue(recuperado.eh_folha)
         self.assertEqual(recuperado.chaves, [10, 20])
-        self.assertEqual(recuperado.valores, [(1, 0), (2, 3)])
+        self.assertEqual(recuperado.valores, [[(1, 0)], [(2, 3)]])
         self.assertEqual(recuperado.proximo, 5)
 
     def test_serializar_e_desserializar_folha_sem_proxima(self):
         no = No(eh_folha=True)
         no.chaves = [30]
-        no.valores = [(4, 2)]
+        no.valores = [[(4, 2)]]
 
         dados = self.arvore.serializar_no(no)
         recuperado = self.arvore.desserializar_no(dados)
 
         self.assertEqual(recuperado.chaves, [30])
-        self.assertEqual(recuperado.valores, [(4, 2)])
+        self.assertEqual(recuperado.valores, [[(4, 2)]])
         self.assertIsNone(recuperado.proximo)
 
     def test_serializar_e_desserializar_no_interno(self):
@@ -64,7 +64,7 @@ class TestArvoreBPlusIndice(unittest.TestCase):
 
             no = No(eh_folha=True)
             no.chaves = [10, 20]
-            no.valores = [(1, 0), (2, 3)]
+            no.valores = [[(1, 0)], [(2, 3)]]
             no.proximo = None
 
             arvore.salvar_no(numero_pagina, no)
@@ -73,7 +73,7 @@ class TestArvoreBPlusIndice(unittest.TestCase):
             recuperado = arvore.carregar_no(numero_pagina)
 
             self.assertEqual(recuperado.chaves, [10, 20])
-            self.assertEqual(recuperado.valores, [(1, 0), (2, 3)])
+            self.assertEqual(recuperado.valores, [[(1, 0)], [(2, 3)]])
             self.assertIsNone(recuperado.proximo)
 
             cache.descarrega()
@@ -91,7 +91,7 @@ class TestArvoreBPlusIndice(unittest.TestCase):
 
             no = No(eh_folha=True)
             no.chaves = [15, 25]
-            no.valores = [(2, 1), (3, 4)]
+            no.valores = [[(2, 1)], [(3, 4)]]
             no.proximo = None
 
             arvore.salvar_no(numero_pagina, no)
@@ -113,7 +113,7 @@ class TestArvoreBPlusIndice(unittest.TestCase):
 
             self.assertTrue(recuperado.eh_folha)
             self.assertEqual(recuperado.chaves, [15, 25])
-            self.assertEqual(recuperado.valores, [(2, 1), (3, 4)])
+            self.assertEqual(recuperado.valores, [[(2, 1)], [(3, 4)]])
             self.assertIsNone(recuperado.proximo)
 
             cache_novo.descarrega()
@@ -157,13 +157,13 @@ class TestArvoreBPlusIndice(unittest.TestCase):
 
             no = No(eh_folha=True)
             no.chaves = [10, 20, 30]
-            no.valores = [(3, 0), (4, 1), (5, 2)]
+            no.valores = [[(3, 0)], [(4, 1)], [(5, 2)]]
 
             arvore.salvar_no(arvore.raiz, no)
 
-            self.assertEqual(arvore.buscar(10), (3, 0))
-            self.assertEqual(arvore.buscar(20), (4, 1))
-            self.assertEqual(arvore.buscar(30), (5, 2))
+            self.assertEqual(arvore.buscar(10), [(3, 0)])
+            self.assertEqual(arvore.buscar(20), [(4, 1)])
+            self.assertEqual(arvore.buscar(30), [(5, 2)])
             self.assertIsNone(arvore.buscar(15))
             self.assertIsNone(arvore.buscar(40))
 
@@ -182,10 +182,9 @@ class TestArvoreBPlusIndice(unittest.TestCase):
             arvore.inserir(10, (1, 0))
             arvore.inserir(20, (2, 1))
             arvore.inserir(30, (3, 2))
-
-            self.assertEqual(arvore.buscar(10), (1, 0))
-            self.assertEqual(arvore.buscar(20), (2, 1))
-            self.assertEqual(arvore.buscar(30), (3, 2))
+            self.assertEqual(arvore.buscar(10), [(1, 0)])
+            self.assertEqual(arvore.buscar(20), [(2, 1)])
+            self.assertEqual(arvore.buscar(30), [(3, 2)])
 
             cache.descarrega()
         
@@ -219,14 +218,11 @@ class TestArvoreBPlusIndice(unittest.TestCase):
                     encontrou_no_interno = True
                     break
 
-            self.assertTrue(
-                encontrou_no_interno,
-                "A árvore deveria ter mais de um nível de nós internos."
-            )
+            self.assertTrue(encontrou_no_interno,"A árvore deveria ter mais de um nível de nós internos.")
 
             # Todas as chaves devem continuar sendo encontradas.
             for chave in range(1, quantidade + 1):
-                esperado = (chave + 100, chave)
+                esperado = [(chave + 100, chave)]
                 self.assertEqual(arvore.buscar(chave), esperado)
 
             # Chaves que não foram inseridas não devem ser encontradas.
@@ -271,7 +267,7 @@ class TestArvoreBPlusIndice(unittest.TestCase):
     
             # Verifica se todas as chaves e RIDs persistiram.
             for chave in range(1, quantidade + 1):
-                esperado = (chave + 100, chave)
+                esperado = [(chave + 100, chave)]
                 self.assertEqual(arvore.buscar(chave), esperado)
     
             self.assertIsNone(arvore.buscar(0))
@@ -306,7 +302,55 @@ class TestArvoreBPlusIndice(unittest.TestCase):
         struct.pack_into("<BH", dados, 0, ArvoreBPlusIndice.TIPO_FOLHA, 65535)
         with self.assertRaises(ValueError):
             self.arvore.desserializar_no(dados)
+    def test_inserir_chaves_repetidas(self):
+        with tempfile.TemporaryDirectory() as diretorio:
+            nome_arquivo = os.path.join(diretorio, "indice.db")
+            arquivo = DataFile(nome_arquivo)
+            cache = Cache(arquivo, capacidade=4)
+            arvore = ArvoreBPlusIndice(cache=cache, ordem=3)
 
+            arvore.inicializar_indice()
 
+            arvore.inserir(20, (3, 0))
+            arvore.inserir(20, (3, 1))
+            arvore.inserir(20, (4, 0))
+
+            esperado = [(3, 0), (3, 1), (4, 0)]
+
+            self.assertEqual(arvore.buscar(20), esperado)
+
+            cache.descarrega()
+    def test_persistencia_de_chaves_repetidas(self):
+        with tempfile.TemporaryDirectory() as diretorio:
+            nome_arquivo = os.path.join(diretorio, "indice.db")
+
+            arquivo = DataFile(nome_arquivo)
+            cache = Cache(arquivo, capacidade=4)
+            arvore = ArvoreBPlusIndice(cache=cache, ordem=3)
+
+            arvore.inicializar_indice()
+
+            arvore.inserir(20, (3, 0))
+            arvore.inserir(20, (3, 1))
+            arvore.inserir(20, (4, 0))
+
+            cache.descarrega()
+
+            del arvore
+            del cache
+            del arquivo
+
+            arquivo = DataFile(nome_arquivo)
+            cache = Cache(arquivo, capacidade=4)
+            arvore = ArvoreBPlusIndice(cache=cache, ordem=3)
+
+            arvore.carregar_metadados()
+
+            esperado = [(3, 0), (3, 1), (4, 0)]
+
+            self.assertEqual(arvore.buscar(20), esperado)
+
+            cache.descarrega()
+            
 if __name__ == "__main__":
     unittest.main()

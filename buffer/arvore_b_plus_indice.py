@@ -56,12 +56,21 @@ class ArvoreBPlusIndice:
                 raise ValueError("Um nó folha não pode possuir filhos")
             if no.proximo is not None:
                 self._valida_inteiro(no.proximo, 0, 2 ** 32 - 1, "A página da próxima folha")
-            for valor in no.valores:
-                if not isinstance(valor, (tuple, list)) or len(valor) != 2:
-                    raise ValueError("Cada valor da folha deve conter página e slot")
-                self._valida_inteiro(valor[0], 0, 2 ** 32 - 1, "A página do registro")
-                self._valida_inteiro(valor[1], 0, 2 ** 32 - 1, "O slot do registro")
-            tamanho = 3 + 8 * len(no.chaves) + 4 + 8 * len(no.valores)
+            
+            #acrescentando a validação para cada valor ser uma lista de RIDs
+            tamanho = 3 + 8 * len(no.chaves) + 4
+            for lista_rids in no.valores:
+                if not isinstance(lista_rids, list) or not lista_rids:
+                    raise ValueError("Cada chave deve possuir uma lista de RIDs")
+                if len(lista_rids) > 2 ** 16 - 1:
+                    raise ValueError("A quantidade de RIDs por chave é muito grande")
+                tamanho += 2
+                for rid in lista_rids:
+                    if not isinstance(rid, (tuple, list)) or len(rid) != 2:
+                        raise ValueError("Cada RID deve conter página e slot")
+                    self._valida_inteiro(rid[0], 0, 2 ** 32 - 1, "A página do registro")
+                    self._valida_inteiro(rid[1], 0, 2 ** 32 - 1, "O slot do registro")
+                    tamanho += 8
         else:
             if len(no.filhos) != len(no.chaves) + 1:
                 raise ValueError("Um nó interno deve possuir uma quantidade de filhos igual a chaves + 1")
@@ -85,57 +94,71 @@ class ArvoreBPlusIndice:
         for chave in no.chaves:
             struct.pack_into("<q", dados, posicao, chave)
             posicao += 8
-
+        
+        #para nós folha, armazenar a próxima página e os valores (listas de RIDs)
         if no.eh_folha:
             proximo = self.SEM_PROXIMA if no.proximo is None else no.proximo
             struct.pack_into("<I", dados, posicao, proximo)
             posicao += 4
-            for pagina, slot in no.valores:
-                struct.pack_into("<II", dados, posicao, pagina, slot)
-                posicao += 8
+            for lista_rids in no.valores:
+                quantidade_rids = len(lista_rids)
+                struct.pack_into("<H", dados, posicao, quantidade_rids)
+                posicao += 2
+                for pagina, slot in lista_rids:
+                    struct.pack_into("<II", dados, posicao, pagina, slot)
+                    posicao += 8
         else:
             for filho in no.filhos:
                 struct.pack_into("<I", dados, posicao, filho)
                 posicao += 4
         return bytes(dados)
 
+    #agora a desserialização também precisa lidar com listas de RIDs para cada chave
     def desserializar_no(self, dados):
         if not isinstance(dados, (bytes, bytearray)) or len(dados) != PAGE_SIZE:
             raise ValueError("A página tem tamanho inválido")
-
         tipo, quantidade = struct.unpack_from("<BH", dados, 0)
         if tipo not in (self.TIPO_FOLHA, self.TIPO_INTERNO):
             raise ValueError("Tipo de nó inválido")
-
         if tipo == self.TIPO_FOLHA:
-            tamanho_necessario = 3 + 8 * quantidade + 4 + 8 * quantidade
-        else:
-            tamanho_necessario = 3 + 8 * quantidade + 4 * (quantidade + 1)
-        if tamanho_necessario > PAGE_SIZE:
-            raise ValueError("Quantidade de chaves inválida para o tamanho da página")
-
+            tamanho_minimo = 3 + 8 * quantidade + 4 + 2 * quantidade
+            if tamanho_minimo > PAGE_SIZE:
+                raise ValueError("Quantidade de chaves inválida para o tamanho da página")       
+        
         no = No(eh_folha=(tipo == self.TIPO_FOLHA))
         posicao = 3
         for _ in range(quantidade):
             no.chaves.append(struct.unpack_from("<q", dados, posicao)[0])
             posicao += 8
-
         if no.eh_folha:
             proximo = struct.unpack_from("<I", dados, posicao)[0]
             posicao += 4
             no.proximo = None if proximo == self.SEM_PROXIMA else proximo
             for _ in range(quantidade):
-                pagina, slot = struct.unpack_from("<II", dados, posicao)
-                no.valores.append((pagina, slot))
-                posicao += 8
+                if posicao + 2 > PAGE_SIZE:
+                    raise ValueError("Dados da folha incompletos")
+                quantidade_rids = struct.unpack_from("<H", dados, posicao)[0]
+                posicao += 2
+                if quantidade_rids == 0:
+                    raise ValueError("Uma chave deve possuir pelo menos um RID")
+                if posicao + quantidade_rids * 8 > PAGE_SIZE:
+                    raise ValueError("Dados dos RIDs incompletos")
+                lista_rids = []
+                for _ in range(quantidade_rids):
+                    pagina, slot = struct.unpack_from("<II", dados, posicao)
+                    lista_rids.append((pagina, slot))
+                    posicao += 8
+                no.valores.append(lista_rids)
         else:
+            tamanho_necessario = 3 + 8 * quantidade + 4 * (quantidade + 1)
+            if tamanho_necessario > PAGE_SIZE:
+                raise ValueError("Quantidade de chaves inválida para o tamanho da página")
             for _ in range(quantidade + 1):
                 no.filhos.append(struct.unpack_from("<I", dados, posicao)[0])
                 posicao += 4
-
         self._valida_no(no)
         return no
-
+    
     def salvar_no(self, numero_pagina, no):
         pagina = self.cache.fixa(numero_pagina)
         try:
@@ -210,7 +233,8 @@ class ArvoreBPlusIndice:
             else:
                 for indice, chave_atual in enumerate(no.chaves):
                     if chave_atual == chave:
-                        return no.valores[indice]
+                        #devolve uma cópia da lista de RIDs para evitar alterações externas
+                        return list(no.valores[indice])
                     if chave_atual > chave:
                         return None
                 return None
@@ -238,13 +262,17 @@ class ArvoreBPlusIndice:
         self._valida_inteiro(valor[1], 0, 2 ** 32 - 1, "O slot do registro")
 
         numero_pagina, folha = self.encontrar_folha(chave)
+        #agora cada valor é uma lista de RIDs, permitindo múltiplos registros para a mesma chave
         if chave in folha.chaves:
-            raise ValueError("Chave já existe na árvore")
+            indice = folha.chaves.index(chave)
+            folha.valores[indice].append(tuple(valor))
+            self.salvar_no(numero_pagina, folha)
+            return
         indice = 0
         while indice < len(folha.chaves) and chave > folha.chaves[indice]:
             indice += 1
         folha.chaves.insert(indice, chave)
-        folha.valores.insert(indice, tuple(valor))
+        folha.valores.insert(indice, [tuple(valor)]) #agora será uma lista de RIDs
         if len(folha.chaves) >= self.ordem:
             self._dividir_folha(numero_pagina, folha)
         else:
